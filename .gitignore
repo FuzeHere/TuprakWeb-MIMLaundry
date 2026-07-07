@@ -1,0 +1,20 @@
+# Kredensial & Lingkungan Sensitif
+.env
+
+# IDE / Editor Settings
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+.agents/
+.gemini/
+
+# OS / Sistem Metadata
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+error_log
+.DS_Store
