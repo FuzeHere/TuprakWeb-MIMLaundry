@@ -23,10 +23,13 @@ function loadEnv(string $path): void {
         if (count($parts) === 2) {
             $name = trim($parts[0]);
             $value = trim($parts[1]);
-            if (!array_key_exists($name, $_SERVER) && !array_key_exists($name, $_ENV)) {
-                putenv("{$name}={$value}");
-                $_ENV[$name] = $value;
-                $_SERVER[$name] = $value;
+            
+            // Selalu set/override ke $_ENV dan $_SERVER agar terjamin terbaca di hostingan
+            $_ENV[$name] = $value;
+            $_SERVER[$name] = $value;
+            
+            if (function_exists('putenv')) {
+                @putenv("{$name}={$value}");
             }
         }
     }
@@ -35,12 +38,26 @@ function loadEnv(string $path): void {
 // Memuat environment variables dari file .env di root proyek
 loadEnv(dirname(__DIR__) . '/.env');
 
+/**
+ * Mendapatkan nilai environment variable secara aman dengan fallback
+ */
+function getEnvVar(string $name, $default = null) {
+    if (isset($_ENV[$name]) && $_ENV[$name] !== '') {
+        return $_ENV[$name];
+    }
+    if (isset($_SERVER[$name]) && $_SERVER[$name] !== '') {
+        return $_SERVER[$name];
+    }
+    $val = getenv($name);
+    return ($val !== false && $val !== '') ? $val : $default;
+}
+
 // Menentukan konstanta koneksi database dengan fallback nilai default lokal
-define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
-define('DB_NAME', getenv('DB_NAME') ?: 'mim_laundry');
-define('DB_USER', getenv('DB_USER') ?: 'root');
-define('DB_PASS', getenv('DB_PASS') === false ? '' : getenv('DB_PASS'));
-define('DB_CHARSET', getenv('DB_CHARSET') ?: 'utf8mb4');
+define('DB_HOST', getEnvVar('DB_HOST', 'localhost'));
+define('DB_NAME', getEnvVar('DB_NAME', 'mim_laundry'));
+define('DB_USER', getEnvVar('DB_USER', 'root'));
+define('DB_PASS', getEnvVar('DB_PASS', ''));
+define('DB_CHARSET', getEnvVar('DB_CHARSET', 'utf8mb4'));
 
 /**
  * Mendapatkan koneksi database PDO (Singleton)
@@ -61,6 +78,60 @@ function getDB(): PDO {
         
         try {
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+            
+            // Auto run migrations
+            static $migrated = false;
+            if (!$migrated) {
+                $migrated = true;
+                
+                // 1. Create settings table if not exists
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS settings (
+                        setting_key VARCHAR(50) PRIMARY KEY,
+                        setting_value VARCHAR(255) NOT NULL,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB;
+                ");
+                
+                // 2. Insert default setting if not exists
+                $stmt = $pdo->prepare("SELECT COUNT(*) FROM settings WHERE setting_key = 'washing_machines_count'");
+                $stmt->execute();
+                if ($stmt->fetchColumn() == 0) {
+                    $pdo->exec("INSERT INTO settings (setting_key, setting_value) VALUES ('washing_machines_count', '3')");
+                }
+                
+                // 3. Update non-compliant phone numbers to NULL
+                $pdo->exec("UPDATE users SET phone = NULL WHERE phone IS NOT NULL AND phone NOT REGEXP '^08[0-9]+$'");
+                
+                // 4. Update estimated_done to DATETIME in orders if not already done
+                $colType = $pdo->query("
+                    SELECT DATA_TYPE 
+                    FROM INFORMATION_SCHEMA.COLUMNS 
+                    WHERE TABLE_SCHEMA = DATABASE() 
+                      AND TABLE_NAME = 'orders' 
+                      AND COLUMN_NAME = 'estimated_done'
+                ")->fetchColumn();
+                if ($colType === 'date') {
+                    $pdo->exec("ALTER TABLE orders MODIFY COLUMN estimated_done DATETIME DEFAULT NULL");
+                }
+
+                // 5. Add check constraint on users.phone if not exists
+                $checkConstraint = $pdo->query("
+                    SELECT COUNT(*) 
+                    FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS 
+                    WHERE TABLE_SCHEMA = DATABASE() 
+                      AND TABLE_NAME = 'users' 
+                      AND CONSTRAINT_NAME = 'chk_phone_number'
+                ")->fetchColumn();
+                
+                if ($checkConstraint == 0) {
+                    try {
+                        $pdo->exec("ALTER TABLE users ADD CONSTRAINT chk_phone_number CHECK (phone REGEXP '^08[0-9]+$')");
+                    } catch (PDOException $ex) {
+                        // Fail silently if DB version doesn't support CHECK constraints (MySQL < 8.0.16)
+                    }
+                }
+            }
         } catch (PDOException $e) {
             die('<div style="font-family:Inter,sans-serif;padding:40px;text-align:center;">
                 <h2 style="color:#ef4444;">Database Connection Error</h2>

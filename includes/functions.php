@@ -259,3 +259,125 @@ function getStatusIcon(string $status): string {
     ];
     return $icons[$status] ?? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;display:inline-block;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>';
 }
+
+/**
+ * Mendapatkan nilai pengaturan dari database
+ */
+function getSetting(string $key, string $default = ''): string {
+    $db = getDB();
+    try {
+        $stmt = $db->prepare("SELECT setting_value FROM settings WHERE setting_key = ?");
+        $stmt->execute([$key]);
+        $val = $stmt->fetchColumn();
+        return $val !== false ? $val : $default;
+    } catch (PDOException $e) {
+        return $default;
+    }
+}
+
+/**
+ * Menyimpan nilai pengaturan ke database
+ */
+function setSetting(string $key, string $value): void {
+    $db = getDB();
+    try {
+        $stmt = $db->prepare("INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?");
+        $stmt->execute([$key, $value, $value]);
+    } catch (PDOException $e) {
+        // Fail silently
+    }
+}
+
+/**
+ * Menambahkan menit kerja ke objek DateTime dengan memperhatikan jam operasional toko (08:00 - 22:00)
+ */
+function addWorkingMinutes(DateTime $start, int $minutes): DateTime {
+    $current = clone $start;
+    
+    while ($minutes > 0) {
+        $year = (int)$current->format('Y');
+        $month = (int)$current->format('m');
+        $day = (int)$current->format('d');
+        
+        $openTime = new DateTime();
+        $openTime->setTimezone($current->getTimezone());
+        $openTime->setDate($year, $month, $day);
+        $openTime->setTime(8, 0, 0);
+        
+        $closeTime = new DateTime();
+        $closeTime->setTimezone($current->getTimezone());
+        $closeTime->setDate($year, $month, $day);
+        $closeTime->setTime(22, 0, 0);
+        
+        // Jika waktu sekarang sebelum jam operasional dimulai hari ini
+        if ($current < $openTime) {
+            $current = clone $openTime;
+        }
+        
+        // Jika waktu sekarang setelah jam operasional berakhir hari ini
+        if ($current >= $closeTime) {
+            $current->modify('+1 day');
+            $current->setTime(8, 0, 0);
+            continue;
+        }
+        
+        // Hitung sisa menit kerja hari ini
+        $diffSeconds = $closeTime->getTimestamp() - $current->getTimestamp();
+        $diffMinutes = (int)floor($diffSeconds / 60);
+        
+        if ($minutes <= $diffMinutes) {
+            $current->modify("+{$minutes} minutes");
+            $minutes = 0;
+        } else {
+            $minutes -= $diffMinutes;
+            $current->modify('+1 day');
+            $current->setTime(8, 0, 0);
+        }
+    }
+    
+    return $current;
+}
+
+/**
+ * Menghitung total beban antrean mesin cuci saat ini (dalam jumlah batch 12kg)
+ */
+function getActiveQueueBatches(): int {
+    $db = getDB();
+    $stmt = $db->query("SELECT weight_kg FROM orders WHERE status IN ('pending', 'washing')");
+    $activeWeights = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    
+    $totalBatches = 0;
+    foreach ($activeWeights as $w) {
+        $totalBatches += ceil($w / 12.0);
+    }
+    return $totalBatches;
+}
+
+/**
+ * Menghitung estimasi selesai pesanan secara dinamis berdasarkan berat, durasi layanan, antrean, dan kapasitas mesin
+ */
+function calculateOrderEstimate(float $weightKg, int $serviceDays): DateTime {
+    $machinesCount = (int)getSetting('washing_machines_count', '3');
+    if ($machinesCount <= 0) {
+        $machinesCount = 1;
+    }
+    
+    // Total batch antrean saat ini + batch pesanan baru
+    $queueBatches = getActiveQueueBatches();
+    $newBatches = ceil($weightKg / 12.0);
+    $totalBatches = $queueBatches + $newBatches;
+    
+    // Total menit pengerjaan cucian (1 batch = 90 menit)
+    $washingMinutes = ceil($totalBatches / $machinesCount) * 90;
+    
+    $now = new DateTime('now');
+    $machineEst = addWorkingMinutes($now, $washingMinutes);
+    
+    // Batas minimum sesuai durasi layanan default (dalam hari)
+    $serviceEst = new DateTime('now');
+    $serviceEst->modify("+{$serviceDays} days");
+    $serviceEst->setTime(22, 0, 0); // Open until 10pm
+    
+    // Kembalikan waktu yang paling lama (paling realistis jika terjadi hambatan antrean)
+    return ($machineEst > $serviceEst) ? $machineEst : $serviceEst;
+}

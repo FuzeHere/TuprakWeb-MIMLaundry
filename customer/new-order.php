@@ -25,15 +25,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    if ($weightKg < 0.1) {
-        setFlash('error', 'Berat minimal 0.1 kg.');
+    if ($weightKg < 0.1 || $weightKg > 100) {
+        setFlash('error', 'Berat harus di antara 0.1 kg dan 100 kg.');
         header('Location: ' . BASE_URL . '/customer/new-order.php');
         exit;
     }
     
     $totalPrice = $weightKg * $service['price_per_kg'];
     $orderCode = generateOrderCode();
-    $estimatedDone = date('Y-m-d', strtotime("+{$service['estimated_days']} days"));
+    $estimatedDoneDateTime = calculateOrderEstimate($weightKg, (int)$service['estimated_days']);
+    $estimatedDone = $estimatedDoneDateTime->format('Y-m-d H:i:s');
     
     $stmt = $db->prepare("INSERT INTO orders (order_code, customer_id, service_id, weight_kg, total_price, status, notes, estimated_done) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)");
     $stmt->execute([$orderCode, $user['id'], $serviceId, $weightKg, $totalPrice, $notes, $estimatedDone]);
@@ -92,7 +93,7 @@ include __DIR__ . '/../includes/sidebar-customer.php';
 
                 <div class="form-group">
                     <label for="weight_kg">Estimasi Berat (kg)</label>
-                    <input type="number" name="weight_kg" id="weight_kg" class="form-control" step="0.1" min="0.1" placeholder="Masukkan berat cucian" required oninput="updateEstimate()">
+                    <input type="number" name="weight_kg" id="weight_kg" class="form-control" step="0.1" min="0.1" max="100" placeholder="Masukkan berat cucian" required oninput="updateEstimate()">
                     <span class="form-hint">Berat final akan ditentukan saat cucian diterima.</span>
                 </div>
 
@@ -103,7 +104,7 @@ include __DIR__ . '/../includes/sidebar-customer.php';
 
                 <!-- Estimate Display -->
                 <div id="estimateBox" style="display:none; padding: 20px; background: linear-gradient(135deg, rgba(99,102,241,0.06), rgba(139,92,246,0.04)); border-radius: var(--radius-md); margin-bottom: 20px; border: 1px solid rgba(99,102,241,0.1);">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 12px;">
                         <div>
                             <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600;">Estimasi Biaya</div>
                             <div id="priceEstimate" style="font-size: 1.5rem; font-weight: 800; color: var(--primary); margin-top: 4px;">Rp 0</div>
@@ -112,6 +113,15 @@ include __DIR__ . '/../includes/sidebar-customer.php';
                             <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600;">Estimasi Selesai</div>
                             <div id="dateEstimate" style="font-size: 1.1rem; font-weight: 700; color: var(--text-primary); margin-top: 4px;">-</div>
                         </div>
+                    </div>
+                    <div style="border-top: 1px dashed rgba(99,102,241,0.15); padding-top: 10px; font-size: 0.76rem; color: var(--text-muted); line-height: 1.4;">
+                        <strong>Catatan Beban Kerja & Kapasitas:</strong>
+                        <ul style="margin: 4px 0 0 16px; padding: 0;">
+                            <li>Batas maksimal input berat sekali masuk adalah 100 kg.</li>
+                            <li>Toko buka pukul <strong>08:00 - 22:00</strong> setiap hari.</li>
+                            <li>Estimasi di atas dihitung berdasarkan antrean mesin cuci saat ini (1 mesin berkapasitas 12 kg, durasi 90 menit per batch).</li>
+                            <li style="color: var(--primary); font-weight: 600; list-style-type: '⚠ '; margin-left: 12px;">Waktu selesai mungkin tidak sepenuhnya akurat/dapat memerlukan waktu tambahan pada kondisi antrean padat.</li>
+                        </ul>
                     </div>
                 </div>
 
@@ -160,6 +170,9 @@ function selectService(id) {
  * Menghitung secara real-time estimasi total biaya dan tanggal selesai laundry
  * berdasarkan berat (kg) yang dimasukkan dan tipe layanan yang dipilih.
  */
+const activeQueueBatches = <?= getActiveQueueBatches() ?>;
+const washingMachinesCount = <?= (int)getSetting('washing_machines_count', '3') ?>;
+
 function updateEstimate() {
     const serviceSelect = document.getElementById('service_id');
     const weightInput = document.getElementById('weight_kg');
@@ -182,12 +195,69 @@ function updateEstimate() {
     }
     
     if (price > 0 && weight > 0) {
+        // Batasi input berat maksimal 100 kg
+        if (weight > 100) {
+            weightInput.value = 100;
+            updateEstimate();
+            return;
+        }
+        
         const total = price * weight;
         priceDisplay.textContent = 'Rp ' + total.toLocaleString('id-ID');
         
-        const est = new Date();
-        est.setDate(est.getDate() + days);
-        dateDisplay.textContent = est.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+        // Perhitungan berdasarkan antrean dan mesin cuci
+        const machines = washingMachinesCount || 1;
+        const newBatches = Math.ceil(weight / 12);
+        const totalBatches = activeQueueBatches + newBatches;
+        const totalMinutes = Math.ceil(totalBatches / machines) * 90;
+        
+        let est = new Date();
+        let remainingMinutes = totalMinutes;
+        
+        while (remainingMinutes > 0) {
+            const year = est.getFullYear();
+            const month = est.getMonth();
+            const date = est.getDate();
+            
+            const openTime = new Date(year, month, date, 8, 0, 0);
+            const closeTime = new Date(year, month, date, 22, 0, 0);
+            
+            if (est < openTime) {
+                est = new Date(openTime);
+            }
+            
+            if (est >= closeTime) {
+                est.setDate(est.getDate() + 1);
+                est.setHours(8, 0, 0, 0);
+                continue;
+            }
+            
+            const diffMs = closeTime - est;
+            const diffMinutes = Math.floor(diffMs / 60000);
+            
+            if (remainingMinutes <= diffMinutes) {
+                est.setMinutes(est.getMinutes() + remainingMinutes);
+                remainingMinutes = 0;
+            } else {
+                remainingMinutes -= diffMinutes;
+                est.setDate(est.getDate() + 1);
+                est.setHours(8, 0, 0, 0);
+            }
+        }
+        
+        // Estimasi dasar layanan
+        const serviceEst = new Date();
+        serviceEst.setDate(serviceEst.getDate() + days);
+        serviceEst.setHours(22, 0, 0, 0);
+        
+        // Pilih estimasi terlama
+        if (serviceEst > est) {
+            est = serviceEst;
+        }
+        
+        const dateStr = est.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+        const timeStr = est.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        dateDisplay.textContent = dateStr + ', ' + timeStr;
         
         estimateBox.style.display = 'block';
     } else {

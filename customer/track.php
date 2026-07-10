@@ -90,7 +90,7 @@ include __DIR__ . '/../includes/sidebar-customer.php';
                 </div>
                 <div>
                     <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600;">Estimasi Selesai</div>
-                    <div style="font-weight: 700; margin-top: 2px;"><?= $order['estimated_done'] ? date('d M Y', strtotime($order['estimated_done'])) : '-' ?></div>
+                    <div style="font-weight: 700; margin-top: 2px;"><?= $order['estimated_done'] ? date('d M Y, H:i', strtotime($order['estimated_done'])) : '-' ?></div>
                 </div>
                 <div>
                     <div style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 600;">Pembayaran</div>
@@ -103,6 +103,12 @@ include __DIR__ . '/../includes/sidebar-customer.php';
                     <span style="font-size: 0.82rem; color: var(--text-secondary);">Catatan: <?= sanitize($order['notes']) ?></span>
                 </div>
             <?php endif; ?>
+
+            <div style="margin-top: 16px; padding: 12px 16px; background: rgba(99,102,241,0.04); border-radius: var(--radius-sm); border: 1px solid rgba(99,102,241,0.1); font-size: 0.8rem; color: var(--text-secondary); line-height: 1.4;">
+                <span style="font-weight: 600; color: var(--primary); display: block; margin-bottom: 4px;">ℹ Informasi Estimasi Selesai:</span>
+                Estimasi waktu selesai dihitung secara otomatis berdasarkan antrean mesin cuci saat ini dan kapasitas mesin (maks 12 kg, durasi 90 menit per batch). 
+                Pada kondisi beban antrean padat (heavy load), pengerjaan dapat memerlukan tambahan waktu dan estimasi mungkin tidak sepenuhnya akurat.
+            </div>
         </div>
 
         <!-- Progress Bar -->

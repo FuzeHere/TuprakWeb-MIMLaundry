@@ -15,9 +15,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'update_profile') {
         $name = trim($_POST['name']);
         $phone = trim($_POST['phone'] ?? '');
+        $phoneVal = ($phone === '') ? null : $phone;
+        
+        if ($phoneVal !== null && !preg_match('/^08[0-9]+$/', $phoneVal)) {
+            setFlash('error', 'Nomor telepon harus diawali dengan 08 dan hanya terdiri dari angka.');
+            header('Location: ' . BASE_URL . '/customer/profile.php');
+            exit;
+        }
+        
         $address = trim($_POST['address'] ?? '');
         
-        $db->prepare("UPDATE users SET name = ?, phone = ?, address = ? WHERE id = ?")->execute([$name, $phone, $address, $user['id']]);
+        $db->prepare("UPDATE users SET name = ?, phone = ?, address = ? WHERE id = ?")->execute([$name, $phoneVal, $address, $user['id']]);
         $_SESSION['user_name'] = $name;
         setFlash('success', 'Profil berhasil diperbarui!');
         header('Location: ' . BASE_URL . '/customer/profile.php');

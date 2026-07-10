@@ -52,7 +52,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ' . BASE_URL . '/admin/settings.php');
         exit;
     }
+    
+    if ($action === 'update_laundry_settings') {
+        $count = (int)$_POST['washing_machines_count'];
+        if ($count <= 0) {
+            setFlash('error', 'Jumlah mesin cuci harus minimal 1.');
+        } else {
+            setSetting('washing_machines_count', (string)$count);
+            setFlash('success', 'Pengaturan laundry berhasil diperbarui!');
+        }
+        header('Location: ' . BASE_URL . '/admin/settings.php');
+        exit;
+    }
 }
+
+// Fetch laundry settings
+$washingMachinesCount = (int)getSetting('washing_machines_count', '3');
 
 // Refresh user data
 $user = getCurrentUser();
@@ -105,6 +120,23 @@ include __DIR__ . '/../includes/sidebar-admin.php';
                     <input type="password" name="confirm_password" class="form-control" required>
                 </div>
                 <button type="submit" class="btn btn-primary">Ubah Password</button>
+            </form>
+        </div>
+
+        <!-- Laundry Settings -->
+        <div class="glass-card">
+            <div class="section-title"><h2>Pengaturan Toko Laundry</h2></div>
+            <form method="POST">
+                <input type="hidden" name="action" value="update_laundry_settings">
+                <div class="form-group">
+                    <label>Jumlah Mesin Cuci Aktif</label>
+                    <input type="number" name="washing_machines_count" class="form-control" value="<?= $washingMachinesCount ?>" min="1" required>
+                    <small style="color: var(--text-muted); display: block; margin-top: 6px; font-size: 0.76rem; line-height: 1.4;">
+                        Digunakan untuk menghitung estimasi waktu selesai pesanan secara dinamis.
+                        Kapasitas maks per mesin adalah 12kg (durasi 90 menit per batch).
+                    </small>
+                </div>
+                <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
             </form>
         </div>
     </div>

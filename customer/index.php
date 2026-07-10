@@ -106,7 +106,7 @@ include __DIR__ . '/../includes/sidebar-customer.php';
                             <td><?= $order['weight_kg'] ?> kg</td>
                             <td><?= formatRupiah($order['total_price']) ?></td>
                             <td><?= getStatusBadge($order['status']) ?></td>
-                            <td style="font-size:0.82rem; color:var(--text-muted);"><?= $order['estimated_done'] ? date('d/m/Y', strtotime($order['estimated_done'])) : '-' ?></td>
+                            <td style="font-size:0.82rem; color:var(--text-muted);"><?= $order['estimated_done'] ? date('d/m/Y H:i', strtotime($order['estimated_done'])) : '-' ?></td>
                             <td>
                                 <a href="<?= BASE_URL ?>/customer/track.php?code=<?= urlencode($order['order_code']) ?>" class="btn btn-outline btn-sm">Track</a>
                             </td>

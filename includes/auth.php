@@ -101,10 +101,16 @@ function registerUser(string $name, string $email, string $phone, string $addres
         return ['success' => false, 'message' => 'Password minimal 6 karakter.'];
     }
     
+    $phone = trim($phone);
+    $phoneVal = ($phone === '') ? null : $phone;
+    if ($phoneVal !== null && !preg_match('/^08[0-9]+$/', $phoneVal)) {
+        return ['success' => false, 'message' => 'Nomor telepon harus diawali dengan 08 dan hanya terdiri dari angka.'];
+    }
+    
     $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
     
     $stmt = $db->prepare("INSERT INTO users (name, email, phone, address, password, role) VALUES (?, ?, ?, ?, ?, 'customer')");
-    $stmt->execute([$name, $email, $phone, $address, $hashedPassword]);
+    $stmt->execute([$name, $email, $phoneVal, $address, $hashedPassword]);
     
     $userId = $db->lastInsertId();
     

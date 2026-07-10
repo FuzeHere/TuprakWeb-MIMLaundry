@@ -30,15 +30,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         
-        if ($weightKg < 0.1) {
-            setFlash('error', 'Berat minimal 0.1 kg.');
+        if ($weightKg < 0.1 || $weightKg > 100) {
+            setFlash('error', 'Berat harus di antara 0.1 kg dan 100 kg.');
             header('Location: ' . BASE_URL . '/admin/orders.php');
             exit;
         }
         
         $totalPrice = $weightKg * $service['price_per_kg'];
         $orderCode = generateOrderCode();
-        $estimatedDone = date('Y-m-d', strtotime("+{$service['estimated_days']} days"));
+        $estimatedDoneDateTime = calculateOrderEstimate($weightKg, (int)$service['estimated_days']);
+        $estimatedDone = $estimatedDoneDateTime->format('Y-m-d H:i:s');
         
         $stmt = $db->prepare("INSERT INTO orders (order_code, customer_id, service_id, weight_kg, total_price, status, notes, estimated_done) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)");
         $stmt->execute([$orderCode, $customerId, $serviceId, $weightKg, $totalPrice, $notes, $estimatedDone]);
@@ -260,7 +261,7 @@ include __DIR__ . '/../includes/sidebar-admin.php';
                     </div>
                     <div class="form-group">
                         <label for="weight_kg">Berat (kg)</label>
-                        <input type="number" name="weight_kg" id="weight_kg" class="form-control" step="0.1" min="0.1" placeholder="0.0" required oninput="calcPrice()">
+                        <input type="number" name="weight_kg" id="weight_kg" class="form-control" step="0.1" min="0.1" max="100" placeholder="0.0" required oninput="calcPrice()">
                     </div>
                 </div>
                 <div class="form-row">

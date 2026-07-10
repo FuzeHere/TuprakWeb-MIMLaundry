@@ -2,8 +2,8 @@
 -- MIM Laundry Database Schema
 -- ============================================
 
-CREATE DATABASE IF NOT EXISTS mim_laundry CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE mim_laundry;
+-- CREATE DATABASE IF NOT EXISTS mim_laundry CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- USE mim_laundry;
 
 -- ============================================
 -- Table: users
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS orders (
     status ENUM('pending','washing','drying','ironing','ready','delivered') NOT NULL DEFAULT 'pending',
     notes TEXT DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    estimated_done DATE DEFAULT NULL,
+    estimated_done DATETIME DEFAULT NULL,
     completed_at TIMESTAMP NULL DEFAULT NULL,
     FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE
@@ -93,7 +93,7 @@ INSERT INTO users (name, email, phone, password, role, address) VALUES
 ('Rahma Aulia', 'rahma@email.com', '083333333333', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', 'Jl. Gatot Subroto No. 5, Surabaya'),
 ('Budi Santoso', 'budi@email.com', '084444444444', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', 'Jl. Diponegoro No. 8, Yogyakarta'),
 ('Dewi Lestari', 'dewi@email.com', '085555555555', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', 'Jl. Ahmad Yani No. 15, Semarang'),
-('Pelanggan Anonim', 'anon@mimlaundry.com', '-', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', 'Walk-in (Tanpa Akun)');
+('Pelanggan Anonim', 'anon@mimlaundry.com', NULL, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', 'Walk-in (Tanpa Akun)');
 
 -- Services
 INSERT INTO services (name, price_per_kg, estimated_days, description, is_active) VALUES

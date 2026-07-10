@@ -108,6 +108,28 @@ assertTrue(isLoggedIn(), "isLoggedIn() mengembalikan true setelah session diisi"
 // Bersihkan session
 $_SESSION = [];
 
+// 4. Pengujian Fitur Kapasitas, Estimasi & Validasi Telepon
+echo "\n4. Menguji Kapasitas, Estimasi & Validasi No Telepon:\n";
+
+// Menguji regex no telepon
+assertTrue((bool)preg_match('/^08[0-9]+$/', '081234567890'), "Format nomor telepon valid '081234567890' terdeteksi cocok");
+assertFalse((bool)preg_match('/^08[0-9]+$/', '1234567890'), "Format nomor telepon tidak valid '1234567890' terdeteksi salah");
+assertFalse((bool)preg_match('/^08[0-9]+$/', '08abc123'), "Format nomor telepon mengandung huruf '08abc123' terdeteksi salah");
+
+// Menguji helper pengaturan
+setSetting('testing_setting_key', 'test_value');
+assertEquals('test_value', getSetting('testing_setting_key'), "setSetting() dan getSetting() menyimpan & membaca nilai dengan benar");
+
+// Menguji penambahan menit kerja (Toko buka 8:00 - 22:00 = 14 jam = 840 menit sehari)
+$baseTime = new DateTime('2026-07-10 10:00:00');
+// 90 menit dari pukul 10:00 adalah pukul 11:30
+$estTime = addWorkingMinutes($baseTime, 90);
+assertEquals('2026-07-10 11:30:00', $estTime->format('Y-m-d H:i:s'), "addWorkingMinutes() menghitung waktu penyelesaian di hari yang sama dengan benar");
+
+// Jika ditambahkan 840 menit (1 hari penuh operasional), dari pukul 10:00, harusnya melompat ke besok pukul 10:00
+$estTime2 = addWorkingMinutes($baseTime, 840);
+assertEquals('2026-07-11 10:00:00', $estTime2->format('Y-m-d H:i:s'), "addWorkingMinutes() memindahkan estimasi ke hari berikutnya saat melewati batas jam tutup");
+
 // Ringkasan Hasil
 echo "\n========================================\n";
 echo "HASIL PENGUJIAN:\n";

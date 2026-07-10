@@ -17,7 +17,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim($_POST['name']);
         $email = trim($_POST['email']);
         $phone = trim($_POST['phone'] ?? '');
-        $address = trim($_POST['address'] ?? '');
+        $phoneVal = ($phone === '') ? null : $phone;
+        
+        if ($phoneVal !== null && !preg_match('/^08[0-9]+$/', $phoneVal)) {
+            setFlash('error', 'Nomor telepon harus diawali dengan 08 dan hanya terdiri dari angka.');
+            header('Location: ' . BASE_URL . '/admin/customers.php');
+            exit;
+        }
+        
         $password = password_hash('password123', PASSWORD_DEFAULT);
         
         $check = $db->prepare("SELECT id FROM users WHERE email = ?");
@@ -26,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setFlash('error', 'Email sudah terdaftar.');
         } else {
             $stmt = $db->prepare("INSERT INTO users (name, email, phone, address, password, role) VALUES (?, ?, ?, ?, ?, 'customer')");
-            $stmt->execute([$name, $email, $phone, $address, $password]);
+            $stmt->execute([$name, $email, $phoneVal, $address, $password]);
             setFlash('success', 'Pelanggan berhasil ditambahkan! (Password default: password123)');
         }
         header('Location: ' . BASE_URL . '/admin/customers.php');
@@ -38,6 +45,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim($_POST['name']);
         $email = trim($_POST['email']);
         $phone = trim($_POST['phone'] ?? '');
+        $phoneVal = ($phone === '') ? null : $phone;
+        
+        if ($phoneVal !== null && !preg_match('/^08[0-9]+$/', $phoneVal)) {
+            setFlash('error', 'Nomor telepon harus diawali dengan 08 dan hanya terdiri dari angka.');
+            header('Location: ' . BASE_URL . '/admin/customers.php');
+            exit;
+        }
+        
         $address = trim($_POST['address'] ?? '');
         
         // Check if email already used by another user
@@ -47,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setFlash('error', 'Email sudah digunakan oleh pelanggan lain.');
         } else {
             $stmt = $db->prepare("UPDATE users SET name = ?, email = ?, phone = ?, address = ? WHERE id = ? AND role = 'customer'");
-            $stmt->execute([$name, $email, $phone, $address, $id]);
+            $stmt->execute([$name, $email, $phoneVal, $address, $id]);
             setFlash('success', 'Data pelanggan berhasil diperbarui.');
         }
         header('Location: ' . BASE_URL . '/admin/customers.php');
